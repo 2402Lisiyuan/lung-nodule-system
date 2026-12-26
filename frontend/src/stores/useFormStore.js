@@ -2,14 +2,18 @@
 import { defineStore } from 'pinia'
 import { reactive, ref } from 'vue'
 import axios from 'axios'
-
-const API_BASE = ''
+import { apiUrl } from '../api'
 
 export const useFormStore = defineStore('form', () => {
   const form = reactive({
-    file_cur: '', file_pri: '',
-    cur_coordX: -128.69, cur_coordY: -175.31, cur_coordZ: -298.38,
-    pri_coordX: -128.69, pri_coordY: -175.31, pri_coordZ: -298.38,
+    file_cur: '',
+    file_pri: '',
+    cur_coordX: -128.69,
+    cur_coordY: -175.31,
+    cur_coordZ: -298.38,
+    pri_coordX: -128.69,
+    pri_coordY: -175.31,
+    pri_coordZ: -298.38,
     months: 12
   })
 
@@ -27,7 +31,7 @@ export const useFormStore = defineStore('form', () => {
     formData.append('role', selectedRole)
 
     try {
-      const res = await axios.post(`${API_BASE}/api/auth/login`, formData)
+      const res = await axios.post(apiUrl('/api/auth/login'), formData)
       if (res.data.status === 'success') {
         isLoggedIn.value = true
         userId.value = res.data.user_id
@@ -36,6 +40,7 @@ export const useFormStore = defineStore('form', () => {
         await fetchHistory()
         return { success: true }
       }
+      return { success: false, msg: '登录失败' }
     } catch (e) {
       return { success: false, msg: e.response?.data?.detail || '登录失败' }
     }
@@ -48,10 +53,11 @@ export const useFormStore = defineStore('form', () => {
     formData.append('role', selectedRole)
 
     try {
-      const res = await axios.post(`${API_BASE}/api/auth/register`, formData)
+      const res = await axios.post(apiUrl('/api/auth/register'), formData)
       if (res.data.status === 'success') {
         return { success: true }
       }
+      return { success: false, msg: res.data.detail || '注册失败' }
     } catch (e) {
       return { success: false, msg: e.response?.data?.detail || '注册失败' }
     }
@@ -68,9 +74,11 @@ export const useFormStore = defineStore('form', () => {
   async function fetchHistory() {
     if (!userId.value) return
     try {
-      const res = await axios.get(`${API_BASE}/api/history?user_id=${userId.value}`)
+      const res = await axios.get(apiUrl(`/api/history?user_id=${userId.value}`))
       historyRecords.value = res.data
-    } catch (e) { console.error(e) }
+    } catch (e) {
+      console.error(e)
+    }
   }
 
   async function addHistory(record) {
@@ -81,10 +89,25 @@ export const useFormStore = defineStore('form', () => {
     formData.append('risk_prob', record.risk_prob)
     formData.append('volume_mm3', record.volume_mm3)
     try {
-      await axios.post(`${API_BASE}/api/history`, formData)
+      await axios.post(apiUrl('/api/history'), formData)
       await fetchHistory()
-    } catch (e) { console.error(e) }
+    } catch (e) {
+      console.error(e)
+    }
   }
 
-  return { form, saveForm, isLoggedIn, userId, doctorName, role, login, register, logout, historyRecords, fetchHistory, addHistory }
+  return {
+    form,
+    saveForm,
+    isLoggedIn,
+    userId,
+    doctorName,
+    role,
+    login,
+    register,
+    logout,
+    historyRecords,
+    fetchHistory,
+    addHistory
+  }
 })

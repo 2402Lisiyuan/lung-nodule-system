@@ -1,16 +1,19 @@
 <template>
   <div class="knowledge-container">
     <div class="page-header">
-      <h2>肺部健康科普大讲堂</h2>
+      <h2>📚 肺部健康科普大讲堂</h2>
       <p>专业的医学知识，帮助您更好地了解肺结节，科学应对随访。</p>
     </div>
 
-    <!-- AI 专属智能推荐卡片 -->
+    <!-- AI 专属推荐 -->
     <div class="ai-recommend-card">
       <div class="rec-header">
         <span class="ai-badge">✨ AI 专属推荐</span>
         <span class="rec-reason" v-if="latestRisk !== '无记录'">
-          检测到您的最新评估为 <strong :class="latestRisk === '高风险' ? 'text-danger' : (latestRisk === '中风险' ? 'text-warning' : 'text-success')">{{ latestRisk }}</strong>
+          检测到您的最新评估为
+          <strong :class="latestRisk === '高风险' ? 'text-danger' : (latestRisk === '中风险' ? 'text-warning' : 'text-success')">
+            {{ latestRisk }}
+          </strong>
         </span>
         <span class="rec-reason" v-else>
           您还没有评估记录，建议先了解基础保养知识
@@ -27,38 +30,62 @@
       </div>
     </div>
 
-    <!-- 科普文章卡片列表-->
+    <!-- 搜索与分类筛选 -->
+    <div class="knowledge-toolbar">
+      <el-input
+        v-model="searchKeyword"
+        class="search-input"
+        clearable
+        placeholder="搜索科普文章，例如：磨玻璃、饮食、复查、运动..."
+      />
+      <div class="category-filters">
+        <span
+          v-for="cat in categories"
+          :key="cat"
+          class="cat-chip"
+          :class="{ active: selectedCategory === cat }"
+          @click="selectedCategory = cat"
+        >
+          {{ cat }}
+        </span>
+      </div>
+    </div>
+
+    <div v-if="displayedArticles.length === 0" class="empty-search">
+      😅 没有找到相关文章，请尝试其他关键词或分类。
+    </div>
+
+    <!-- 科普文章列表 -->
     <el-row :gutter="24" style="margin-top: 20px;">
-      <el-col :span="6" v-for="(article, index) in articles" :key="index" style="margin-bottom: 24px;">
-       
-        <el-card :class="['article-card', { 'is-recommended': index === recommendIndex }]" shadow="hover" :body-style="{ padding: '0px' }" @click="openArticle(article)">
-        
+      <el-col :span="6" v-for="article in displayedArticles" :key="article._index" style="margin-bottom: 24px;">
+        <el-card
+          :class="['article-card', { 'is-recommended': article._index === recommendIndex }]"
+          shadow="hover"
+          :body-style="{ padding: '0px' }"
+          @click="openArticle(article)"
+        >
           <div class="cover-image" :style="{ background: article.coverBg }">
             <span class="cover-icon">{{ article.icon }}</span>
             <span class="category-tag">{{ article.category }}</span>
-           
-            <span v-if="index === recommendIndex" class="rec-star">⭐</span>
+            <span v-if="article._index === recommendIndex" class="rec-star">⭐</span>
           </div>
-          
-          <!-- 内容区 -->
+
           <div class="card-content">
             <h3 class="article-title">{{ article.title }}</h3>
             <p class="article-summary">{{ article.summary }}</p>
-            
+
             <div class="card-footer">
               <span class="read-count">
                 <el-icon><View /></el-icon> {{ article.views }}
               </span>
-              <el-button type="primary" link>
-                阅读全文
-              </el-button>
+              <el-button type="primary" link>阅读全文</el-button>
             </div>
           </div>
         </el-card>
       </el-col>
     </el-row>
 
-    <!-- 底部：AI 快捷引导卡片-->
+    <!-- 底部 Banner -->
     <el-card class="ai-banner-card" shadow="never">
       <div class="banner-content">
         <div class="banner-text">
@@ -66,7 +93,7 @@
           <p>点击右下角的 AI 肺部健康助理，随时为您解答检查报告、日常饮食及康复问题。</p>
         </div>
         <div class="banner-action">
-          <el-button type="primary" size="large" round class="banner-btn">
+          <el-button type="primary" size="large" round class="banner-btn" @click="openAgentFromBanner">
             唤起 AI 助理
             <el-icon class="el-icon--right"><ChatDotRound /></el-icon>
           </el-button>
@@ -75,18 +102,33 @@
     </el-card>
 
     <!-- 文章详情弹窗 -->
-    <el-dialog 
-      v-model="dialogVisible" 
-      :title="currentArticle?.title" 
+    <el-dialog
+      v-model="dialogVisible"
+      :title="currentArticle?.title"
       width="700px"
       align-center
       class="article-dialog"
+      @closed="stopSpeaking"
     >
       <div v-if="currentArticle" class="dialog-content">
+        <div class="dialog-toolbar">
+          <el-button
+            type="primary"
+            plain
+            size="small"
+            @click="isSpeaking ? stopSpeaking() : speakArticle(currentArticle)"
+          >
+            {{ isSpeaking ? '⏹ 停止朗读' : '🔊 听文章' }}
+          </el-button>
+          <el-button type="success" plain size="small" @click="goAskAgent(currentArticle)">
+            🤖 问 AI 助理
+          </el-button>
+        </div>
+
         <div class="dialog-cover" :style="{ background: currentArticle.coverBg }">
           <span class="dialog-cover-icon">{{ currentArticle.icon }}</span>
         </div>
-        
+
         <div class="article-meta">
           <el-tag size="small" type="success" effect="plain">{{ currentArticle.category }}</el-tag>
           <span style="margin-left: 10px; color: #94a3b8; font-size: 13px;">发布于 2026-11-15</span>
@@ -101,7 +143,7 @@
             </ul>
           </div>
         </div>
-        
+
         <div class="dialog-footer">
           <el-alert
             title="本文仅供健康科普，不能替代专业医生的当面诊断。"
@@ -116,46 +158,55 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { View, ChatDotRound } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
 import { useFormStore } from '../../stores/useFormStore'
+import { apiUrl } from '../../api'
 
 const dialogVisible = ref(false)
 const currentArticle = ref(null)
 
-// =================  AI 智能推荐核心逻辑 =================
+// ================= AI 推荐 =================
 const formStore = useFormStore()
 const latestRisk = ref('无记录')
 const recText = ref('')
 const isRecTyping = ref(false)
 const recommendIndex = ref(0)
 
-// 根据风险等级匹配文章索引
 const getRecommendIndex = (risk) => {
-  if (risk === '高风险') return 7 // 推荐看磨玻璃/临床常见
-  if (risk === '中风险') return 3 // 推荐看复查指南
-  if (risk === '低风险') return 2 // 推荐心理调适
-  return 0 // 无记录推荐饮食
+  if (risk === '高风险') return 7
+  if (risk === '中风险') return 3
+  if (risk === '低风险') return 2
+  return 0
 }
 
 const fetchAiRecommend = async () => {
-  // 1. 从 Pinia 获取最新评估记录
   if (formStore.historyRecords.length > 0) {
     latestRisk.value = formStore.historyRecords[0].risk_level
   }
-  
-  // 2. 设定要高亮的文章索引
   recommendIndex.value = getRecommendIndex(latestRisk.value)
 
-  // 3. 请求大模型生成个性化推荐语 (流式渲染)
   isRecTyping.value = true
   recText.value = ''
+
   try {
-    const response = await fetch('/api/recommend_knowledge', {
+    const response = await fetch(apiUrl('/api/recommend_knowledge'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ risk_level: latestRisk.value, user_id: formStore.userId || 0 })
+      body: JSON.stringify({
+        risk_level: latestRisk.value,
+        user_id: formStore.userId || 0
+      })
     })
+
+    if (!response.ok) throw new Error(`推荐接口异常：${response.status}`)
+
+    if (!response.body) {
+      recText.value = await response.text()
+      return
+    }
+
     const reader = response.body.getReader()
     const decoder = new TextDecoder('utf-8')
     while (true) {
@@ -163,6 +214,8 @@ const fetchAiRecommend = async () => {
       if (done) break
       recText.value += decoder.decode(value, { stream: true })
     }
+    const tail = decoder.decode()
+    if (tail) recText.value += tail
   } catch (error) {
     recText.value = 'AI 正在为您挑选最合适的科普文章...'
   } finally {
@@ -170,7 +223,116 @@ const fetchAiRecommend = async () => {
   }
 }
 
-// 8 篇科普文章数据 
+// ================= 搜索与分类 =================
+const searchKeyword = ref('')
+const selectedCategory = ref('全部')
+const categories = [
+  '全部',
+  '饮食指南',
+  '运动康复',
+  '心理调适',
+  '复查指导',
+  '影像检查',
+  '生活方式',
+  '家族健康',
+  '临床常见'
+]
+
+const displayedArticles = computed(() => {
+  const kw = searchKeyword.value.trim().toLowerCase()
+
+  return articles
+    .map((article, index) => ({ ...article, _index: index }))
+    .filter((article) => {
+      if (selectedCategory.value !== '全部' && article.category !== selectedCategory.value) {
+        return false
+      }
+      if (!kw) return true
+
+      const blockText = (article.contentBlocks || [])
+        .map(b => b.text || (b.items ? b.items.join(' ') : ''))
+        .join(' ')
+
+      const haystack = `${article.title} ${article.summary} ${article.category} ${blockText}`.toLowerCase()
+      return haystack.includes(kw)
+    })
+})
+
+// ================= 语音朗读 TTS =================
+const isSpeaking = ref(false)
+const speechSupported = typeof window !== 'undefined' && 'speechSynthesis' in window
+
+const buildSpeechText = (article) => {
+  const bodyText = (article.contentBlocks || [])
+    .map(block => {
+      if (block.type === 'list') return (block.items || []).join('。')
+      return block.text || ''
+    })
+    .join('。')
+
+  return `${article.title}。${article.summary}。${bodyText}`
+}
+
+const stopSpeaking = () => {
+  if (speechSupported) {
+    try {
+      window.speechSynthesis.cancel()
+    } catch (e) {}
+  }
+  isSpeaking.value = false
+}
+
+const speakArticle = (article) => {
+  if (!speechSupported) {
+    ElMessage.warning('当前浏览器不支持语音朗读，请使用 Chrome / Edge')
+    return
+  }
+  if (!article) return
+
+  stopSpeaking()
+
+  const utter = new SpeechSynthesisUtterance(buildSpeechText(article))
+  utter.lang = 'zh-CN'
+  utter.rate = 0.92
+  utter.pitch = 1
+
+  utter.onstart = () => { isSpeaking.value = true }
+  utter.onend = () => { isSpeaking.value = false }
+  utter.onerror = () => { isSpeaking.value = false }
+
+  window.speechSynthesis.speak(utter)
+}
+
+// ================= 与悬浮 Agent 联动 =================
+const goAskAgent = (article) => {
+  if (!article) return
+
+  stopSpeaking()
+  dialogVisible.value = false
+
+  const question = `我刚看了《${article.title}》，结合我的风险情况，这篇内容对我有哪些需要注意的地方？`
+  window.dispatchEvent(new CustomEvent('open-patient-agent', {
+    detail: { question }
+  }))
+}
+
+const openAgentFromBanner = () => {
+  window.dispatchEvent(new CustomEvent('open-patient-agent', {
+    detail: { question: '请结合我的风险评估，帮我推荐一些适合我的健康科普内容。' }
+  }))
+}
+
+const openArticle = (article) => {
+  stopSpeaking()
+  currentArticle.value = article
+  dialogVisible.value = true
+}
+
+onUnmounted(() => {
+  stopSpeaking()
+})
+
+// ================= 文章数据 =================
 const articles = [
   {
     title: '肺结节患者的饮食调养：三分治，七分养',
@@ -296,12 +458,6 @@ const articles = [
   }
 ]
 
-const openArticle = (article) => {
-  currentArticle.value = article
-  dialogVisible.value = true
-}
-
-// 页面加载时立即触发 AI 智能推荐
 onMounted(() => {
   fetchAiRecommend()
 })
@@ -328,7 +484,7 @@ onMounted(() => {
   font-size: 15px;
 }
 
-/* ================= AI 推荐卡片样式 ================= */
+/* AI 推荐卡片 */
 .ai-recommend-card {
   background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
   border: 1px solid #bae6fd;
@@ -374,7 +530,6 @@ onMounted(() => {
 }
 .rec-btn { flex-shrink: 0; box-shadow: 0 4px 12px rgba(14, 165, 233, 0.3); }
 
-/* 光标闪烁动画 */
 .typing-dot {
   display: inline-block;
   width: 2px;
@@ -385,7 +540,57 @@ onMounted(() => {
 }
 @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
 
-/* ================= 原有文章卡片样式 ================= */
+/* 搜索与分类 */
+.knowledge-toolbar {
+  margin-top: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.search-input {
+  max-width: 520px;
+  margin: 0 auto;
+}
+.search-input :deep(.el-input__wrapper) {
+  border-radius: 22px;
+  padding: 0 18px;
+  background: #ffffff;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+}
+.category-filters {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cat-chip {
+  padding: 6px 14px;
+  border-radius: 18px;
+  font-size: 13px;
+  color: #475569;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.cat-chip:hover {
+  color: #0284c7;
+  border-color: #7dd3fc;
+}
+.cat-chip.active {
+  color: #ffffff;
+  background: linear-gradient(135deg, #0ea5e9, #0284c7);
+  border-color: transparent;
+  box-shadow: 0 4px 10px rgba(14, 165, 233, 0.25);
+}
+.empty-search {
+  text-align: center;
+  padding: 50px 0 10px;
+  color: #94a3b8;
+  font-size: 15px;
+}
+
+/* 文章卡片 */
 .article-card {
   border-radius: 16px;
   border: none;
@@ -397,14 +602,12 @@ onMounted(() => {
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  position: relative; /* 为星星标签定位 */
+  position: relative;
 }
 .article-card:hover {
   transform: translateY(-6px);
   box-shadow: 0 12px 30px rgba(14, 165, 233, 0.15);
 }
-
-/* 被推荐的文章卡片高亮 */
 .article-card.is-recommended {
   border: 2px solid #38bdf8;
   transform: translateY(-2px);
@@ -445,7 +648,6 @@ onMounted(() => {
   backdrop-filter: blur(4px);
   box-shadow: 0 2px 6px rgba(0,0,0,0.05);
 }
-
 .card-content {
   padding: 20px;
   display: flex;
@@ -491,7 +693,7 @@ onMounted(() => {
   gap: 4px;
 }
 
-/* ================= 底部 Banner 样式 ================= */
+/* 底部 Banner */
 .ai-banner-card {
   margin-top: 20px;
   border-radius: 16px;
@@ -506,31 +708,20 @@ onMounted(() => {
   align-items: center;
   padding: 10px 20px;
 }
-.banner-text h2 {
-  color: white;
-  margin: 0 0 8px 0;
-  font-size: 22px;
-}
-.banner-text p {
-  color: rgba(255, 255, 255, 0.85);
-  margin: 0;
-  font-size: 14px;
-}
+.banner-text h2 { color: white; margin: 0 0 8px 0; font-size: 22px; }
+.banner-text p { color: rgba(255, 255, 255, 0.85); margin: 0; font-size: 14px; }
 .banner-btn {
-  background: white;
-  color: #0284c7;
-  border: none;
-  font-weight: 600;
-  padding: 12px 24px;
+  background: white; color: #0284c7; border: none; font-weight: 600; padding: 12px 24px;
 }
-.banner-btn:hover {
-  background: #f0f9ff;
-  color: #0ea5e9;
-}
+.banner-btn:hover { background: #f0f9ff; color: #0ea5e9; }
 
-/* ================= 弹窗详情样式 ================= */
-.article-dialog :deep(.el-dialog__body) {
-  padding: 0 20px 20px 20px;
+/* 弹窗 */
+.article-dialog :deep(.el-dialog__body) { padding: 0 20px 20px 20px; }
+.dialog-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-bottom: 16px;
 }
 .dialog-cover {
   width: 100%;
@@ -541,35 +732,11 @@ onMounted(() => {
   align-items: center;
   margin-bottom: 20px;
 }
-.dialog-cover-icon {
-  font-size: 60px;
-}
-.article-meta {
-  margin-bottom: 20px;
-  display: flex;
-  align-items: center;
-}
-.article-body h4 {
-  color: #0f172a;
-  margin: 20px 0 10px 0;
-  font-size: 16px;
-}
-.article-body p {
-  color: #334155;
-  line-height: 1.8;
-  font-size: 14px;
-  margin: 0 0 10px 0;
-}
-.article-body ul {
-  padding-left: 20px;
-  color: #334155;
-  line-height: 1.8;
-  font-size: 14px;
-}
-.article-body li {
-  margin-bottom: 6px;
-}
-.dialog-footer {
-  margin-top: 30px;
-}
+.dialog-cover-icon { font-size: 60px; }
+.article-meta { margin-bottom: 20px; display: flex; align-items: center; }
+.article-body h4 { color: #0f172a; margin: 20px 0 10px 0; font-size: 16px; }
+.article-body p { color: #334155; line-height: 1.8; font-size: 14px; margin: 0 0 10px 0; }
+.article-body ul { padding-left: 20px; color: #334155; line-height: 1.8; font-size: 14px; }
+.article-body li { margin-bottom: 6px; }
+.dialog-footer { margin-top: 30px; }
 </style>
